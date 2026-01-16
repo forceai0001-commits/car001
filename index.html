@@ -1,0 +1,720 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>司機進場管制系統 POC v0.1</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <style>
+        body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; background-color: #f3f4f6; }
+        .card { background: white; border-radius: 0.75rem; box-shadow: 0 1px 3px 0 rgba(0, 0, 0, 0.1); margin-bottom: 1rem; padding: 1rem; }
+        .btn { transition: all 0.2s; active: scale(0.95); }
+        .hidden { display: none !important; }
+        .tab-active { border-bottom: 2px solid #2563eb; color: #2563eb; font-weight: bold; }
+        .tab-inactive { color: #6b7280; }
+        /* Mobile optimization */
+        input, select, textarea { font-size: 16px; } /* Prevent iOS zoom */
+        
+        /* Markdown-like styles for Spec */
+        .spec-content h2 { font-size: 1.25rem; font-weight: 700; margin-top: 1.5rem; margin-bottom: 0.75rem; color: #1f2937; border-left: 4px solid #2563eb; padding-left: 0.5rem; }
+        .spec-content h3 { font-size: 1.1rem; font-weight: 600; margin-top: 1rem; margin-bottom: 0.5rem; color: #374151; }
+        .spec-content p { margin-bottom: 0.75rem; color: #4b5563; line-height: 1.6; font-size: 0.95rem; }
+        .spec-content ul { list-style-type: disc; padding-left: 1.5rem; margin-bottom: 1rem; color: #4b5563; font-size: 0.95rem; }
+        .spec-content table { width: 100%; border-collapse: collapse; margin-bottom: 1rem; font-size: 0.85rem; }
+        .spec-content th { background-color: #f3f4f6; text-align: left; padding: 0.5rem; border: 1px solid #e5e7eb; font-weight: 600; }
+        .spec-content td { padding: 0.5rem; border: 1px solid #e5e7eb; }
+        .spec-content strong { color: #111827; }
+    </style>
+</head>
+<body class="pb-20">
+
+    <!-- Header -->
+    <header class="bg-blue-800 text-white p-4 sticky top-0 z-50 shadow-md">
+        <div class="flex justify-between items-center">
+            <h1 class="text-lg font-bold"><i class="fas fa-truck-moving mr-2"></i>進場管制系統 <span class="text-xs opacity-70">POC v0.1</span></h1>
+            <button onclick="logout()" class="text-xs bg-blue-700 px-2 py-1 rounded" id="logoutBtn" style="display:none;">登出</button>
+        </div>
+    </header>
+
+    <!-- Section B1: Access Code Login -->
+    <div id="loginSection" class="min-h-screen flex flex-col items-center justify-center p-4 -mt-20">
+        <div class="card w-full max-w-sm text-center p-8">
+            <h2 class="text-xl font-bold mb-4 text-gray-800">請輸入 Access Code</h2>
+            <input type="password" id="accessCodeInput" placeholder="預設: 1234" class="w-full border p-3 rounded mb-4 text-center text-lg tracking-widest bg-gray-50 focus:outline-none focus:ring-2 focus:ring-blue-500">
+            <button onclick="checkAccessCode()" class="btn w-full bg-blue-600 text-white py-3 rounded font-bold shadow hover:bg-blue-700">進入系統</button>
+            <p class="text-gray-400 text-xs mt-4">僅供 POC 測試使用</p>
+        </div>
+    </div>
+
+    <!-- Main Container (Hidden until login) -->
+    <div id="mainContainer" class="hidden">
+        
+        <!-- Tab Navigation -->
+        <div class="bg-white shadow-sm sticky top-[60px] z-40 flex text-sm text-center border-b">
+            <div onclick="switchTab('app')" id="tab-app" class="flex-1 py-3 cursor-pointer tab-active">
+                <i class="fas fa-mobile-alt mr-1"></i> 系統操作
+            </div>
+            <div onclick="switchTab('spec')" id="tab-spec" class="flex-1 py-3 cursor-pointer tab-inactive">
+                <i class="fas fa-file-alt mr-1"></i> 專案規格
+            </div>
+        </div>
+
+        <!-- APP VIEW -->
+        <main id="view-app" class="p-4 max-w-lg mx-auto animate-fade-in">
+            <!-- Section B4: Quick Demo Actions (Top) -->
+            <div class="card bg-indigo-50 border border-indigo-100">
+                <h3 class="text-xs font-bold text-indigo-800 uppercase mb-2">快速填入範例 (Demo Actions)</h3>
+                <div class="grid grid-cols-3 gap-2">
+                    <button onclick="fillDemo('PASS')" class="btn bg-green-100 text-green-800 text-xs py-2 rounded border border-green-200 font-bold">PASS 範例</button>
+                    <button onclick="fillDemo('HOLD')" class="btn bg-yellow-100 text-yellow-800 text-xs py-2 rounded border border-yellow-200 font-bold">HOLD 範例</button>
+                    <button onclick="fillDemo('REJECT')" class="btn bg-red-100 text-red-800 text-xs py-2 rounded border border-red-200 font-bold">REJECT 範例</button>
+                </div>
+            </div>
+
+            <!-- Section B2: Entry Form -->
+            <div class="card">
+                <h2 class="text-lg font-bold text-gray-800 mb-4 border-b pb-2">進場登錄表單</h2>
+                <form id="entryForm" onsubmit="return false;">
+                    
+                    <div class="grid grid-cols-2 gap-4 mb-3">
+                        <div>
+                            <label class="block text-xs font-bold text-gray-500 mb-1">日期 <span class="text-red-500">*</span></label>
+                            <input type="date" id="schedule_date" class="w-full border p-2 rounded bg-gray-50">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-gray-500 mb-1">時段 <span class="text-red-500">*</span></label>
+                            <select id="schedule_slot" class="w-full border p-2 rounded bg-gray-50">
+                                <option value="">選擇</option>
+                                <option value="AM">AM (08:00-12:00)</option>
+                                <option value="PM">PM (13:00-17:00)</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="block text-xs font-bold text-gray-500 mb-1">車牌號碼 <span class="text-red-500">*</span></label>
+                        <input type="text" id="plate_no" class="w-full border p-2 rounded uppercase font-mono tracking-wider bg-gray-50" placeholder="例如: ABC-1234">
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-4 mb-3">
+                        <div>
+                            <label class="block text-xs font-bold text-gray-500 mb-1">公司 (Vendor) <span class="text-red-500">*</span></label>
+                            <select id="vendor" class="w-full border p-2 rounded bg-gray-50">
+                                <option value="">選擇公司</option>
+                                <option value="LogiCorp">LogiCorp (物流)</option>
+                                <option value="FoodService">FoodService (團膳)</option>
+                                <option value="ConstructCo">ConstructCo (施工)</option>
+                                <option value="Unknown">Unknown (未授權)</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-gray-500 mb-1">碼頭 (Dock) <span class="text-red-500">*</span></label>
+                            <select id="dock_code" class="w-full border p-2 rounded bg-gray-50">
+                                <option value="">選擇碼頭</option>
+                                <option value="D1">D1 (一般碼頭)</option>
+                                <option value="D2">D2 (冷鏈碼頭)</option>
+                                <option value="D3">D3 (維修區)</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- Optional Fields Toggle -->
+                    <div class="mb-3">
+                        <button type="button" onclick="toggleOptional()" class="text-blue-600 text-sm flex items-center">
+                            <i class="fas fa-chevron-down mr-1" id="optIcon"></i> 顯示選填欄位 (駕駛資訊/備註)
+                        </button>
+                    </div>
+                    
+                    <div id="optionalFields" class="hidden border-l-2 border-blue-200 pl-3 mb-3">
+                        <div class="mb-2">
+                            <label class="block text-xs text-gray-500">駕駛姓名</label>
+                            <input type="text" id="driver_name" class="w-full border p-2 rounded text-sm">
+                        </div>
+                        <div class="mb-2">
+                            <label class="block text-xs text-gray-500">駕駛電話</label>
+                            <input type="tel" id="driver_phone" class="w-full border p-2 rounded text-sm">
+                        </div>
+                        <div class="mb-2">
+                            <label class="block text-xs text-gray-500">目的</label>
+                            <select id="purpose" class="w-full border p-2 rounded text-sm">
+                                <option value="Delivery">送貨</option>
+                                <option value="Pickup">收貨</option>
+                                <option value="Maintenance">施工/維修</option>
+                                <option value="Other">其他</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-xs text-gray-500">備註</label>
+                            <textarea id="note" class="w-full border p-2 rounded text-sm h-16"></textarea>
+                        </div>
+                    </div>
+
+                    <!-- Section B3: Evidence -->
+                    <div class="border-t pt-3 mt-3">
+                        <label class="block text-xs font-bold text-gray-500 mb-2"><i class="fas fa-camera mr-1"></i>留證資料 (選項)</label>
+                        
+                        <!-- Photo -->
+                        <div class="flex items-center space-x-2 mb-2">
+                            <label class="flex-1 cursor-pointer bg-gray-100 border border-gray-300 border-dashed rounded p-2 text-center hover:bg-gray-200">
+                                <span class="text-sm text-gray-600"><i class="fas fa-camera"></i> 拍攝/上傳照片</span>
+                                <input type="file" id="photoInput" accept="image/*" capture="environment" class="hidden" onchange="handlePhoto(this)">
+                            </label>
+                        </div>
+                        <div id="photoPreview" class="hidden mb-2 relative w-32 h-32 bg-black rounded overflow-hidden">
+                            <img id="photoImg" class="object-cover w-full h-full opacity-80">
+                            <div class="absolute bottom-0 left-0 right-0 bg-black bg-opacity-50 text-white text-xs p-1 text-center truncate" id="photoName"></div>
+                            <button onclick="clearPhoto()" class="absolute top-0 right-0 bg-red-500 text-white p-1 rounded-bl text-xs"><i class="fas fa-times"></i></button>
+                        </div>
+
+                        <!-- Attachments -->
+                        <div class="flex items-center space-x-2">
+                            <label class="flex-1 cursor-pointer bg-gray-100 border border-gray-300 border-dashed rounded p-2 text-center hover:bg-gray-200">
+                                <span class="text-sm text-gray-600"><i class="fas fa-paperclip"></i> 上傳文件 (PDF/Doc)</span>
+                                <input type="file" id="docInput" multiple class="hidden" onchange="handleDocs(this)">
+                            </label>
+                        </div>
+                        <ul id="docList" class="text-xs text-gray-600 mt-2 list-disc pl-4"></ul>
+                    </div>
+                </form>
+            </div>
+
+            <!-- Section B4: Action Buttons -->
+            <div class="grid grid-cols-2 gap-3 mb-6">
+                <button onclick="runCheck(false)" class="btn bg-white border border-blue-600 text-blue-600 py-3 rounded font-bold shadow">
+                    <i class="fas fa-calculator mr-1"></i> 僅檢核
+                </button>
+                <button onclick="runCheck(true)" class="btn bg-blue-600 text-white py-3 rounded font-bold shadow hover:bg-blue-700">
+                    <i class="fas fa-paper-plane mr-1"></i> 送出登錄
+                </button>
+            </div>
+
+            <!-- Section D: Results Area -->
+            <div id="resultArea" class="hidden animate-fade-in">
+                <h3 class="text-sm font-bold text-gray-500 mb-2">檢核結果</h3>
+                
+                <!-- Result Cards Grid -->
+                <div class="grid grid-cols-1 gap-3">
+                    
+                    <!-- Decision Card -->
+                    <div id="decisionCard" class="card border-l-8 flex flex-col items-center justify-center p-6 text-center">
+                        <div id="decisionIcon" class="text-5xl mb-2"></div>
+                        <div id="decisionTitle" class="text-3xl font-black tracking-wide"></div>
+                        <div id="decisionReason" class="text-sm mt-2 font-bold"></div>
+                        <div id="decisionAction" class="text-xs mt-1 opacity-75"></div>
+                        <div id="entryIdDisplay" class="mt-3 text-xs font-mono bg-gray-100 px-2 py-1 rounded hidden"></div>
+                    </div>
+
+                    <!-- Detail Cards -->
+                    <div class="grid grid-cols-2 gap-3">
+                        <!-- Capacity Context -->
+                        <div class="card p-3">
+                            <div class="text-xs text-gray-500 mb-1">容量檢核 (Capacity)</div>
+                            <div class="flex justify-between items-end">
+                                <span id="capStatus" class="font-bold text-lg"></span>
+                                <span id="capCount" class="text-xs bg-gray-100 px-1 rounded"></span>
+                            </div>
+                            <div class="w-full bg-gray-200 rounded-full h-1.5 mt-2">
+                                <div id="capBar" class="bg-blue-600 h-1.5 rounded-full" style="width: 0%"></div>
+                            </div>
+                            <div class="text-[10px] text-gray-400 mt-1 text-right" id="capDetail"></div>
+                        </div>
+
+                        <!-- Authorization Context -->
+                        <div class="card p-3">
+                            <div class="text-xs text-gray-500 mb-1">授權規則 (Auth)</div>
+                            <div id="authStatus" class="font-bold text-lg"></div>
+                            <div id="authRule" class="text-[10px] mt-1 text-gray-500 leading-tight"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Search History -->
+            <div class="card mt-6">
+                <h3 class="text-sm font-bold text-gray-800 mb-3">最近紀錄查詢</h3>
+                <div class="flex gap-2 mb-3">
+                    <input type="text" id="searchPlate" class="flex-1 border p-2 rounded text-sm uppercase" placeholder="輸入車牌查詢">
+                    <button onclick="searchHistory()" class="bg-gray-700 text-white px-4 rounded text-sm"><i class="fas fa-search"></i></button>
+                </div>
+                <div id="historyList" class="space-y-2">
+                    <!-- History Items will be here -->
+                    <div class="text-center text-gray-400 text-xs py-4">暫無紀錄</div>
+                </div>
+            </div>
+        </main>
+
+        <!-- SPEC VIEW (New Section) -->
+        <main id="view-spec" class="p-4 max-w-2xl mx-auto hidden spec-content bg-white min-h-screen">
+            <h1 class="text-2xl font-bold text-blue-900 mb-2 border-b pb-2">專案規格書 (SPEC) v0.1</h1>
+            <div class="text-xs text-gray-400 mb-4 flex justify-between">
+                <span>作者: Force Cheng / FALO</span>
+                <span>日期: 2026-01-16</span>
+            </div>
+
+            <h2>E1. 專案背景與解決問題</h2>
+            <p>目前廠區/園區面臨以下營運痛點：</p>
+            <ul>
+                <li><strong>進場擁塞</strong>：缺乏總量控管，導致特定時段車輛爆量。</li>
+                <li><strong>資源衝突</strong>：多廠商搶用同一卸貨碼頭（Dock）。</li>
+                <li><strong>保安漏洞</strong>：非授權廠商闖入，警衛缺乏即時查核工具。</li>
+                <li><strong>責任釐清</strong>：缺乏進出留證，無據可查。</li>
+            </ul>
+
+            <h2>E2. 為何先做兩個情境 (POC Scope)</h2>
+            <p>本次 POC 鎖定最核心的兩個決策變數，作為 MVP 的驗證核心：</p>
+            <ul>
+                <li><strong>容量控管 (Parking Capacity)</strong>：解決「能不能進來停」的物理限制。</li>
+                <li><strong>碼頭授權 (Dock Authorization)</strong>：解決「有沒有資格進來」的合約限制。</li>
+            </ul>
+
+            <h2>E3. 角色與權限 (Role & Permission)</h2>
+            <table>
+                <tr><th>角色</th><th>權限描述</th><th>介面</th></tr>
+                <tr><td>司機</td><td>預先登錄、查看狀態</td><td>LINE/Web</td></tr>
+                <tr><td>警衛</td><td>掃碼核銷、例外放行</td><td>Tablet</td></tr>
+                <tr><td>調度</td><td>設定容量、處理 HOLD</td><td>Desktop</td></tr>
+                <tr><td>承攬商</td><td>預約時段</td><td>Portal</td></tr>
+            </table>
+
+            <h2>E4. 資料模型 (Data Model)</h2>
+            <h3>1. Core Data</h3>
+            <ul>
+                <li><strong>Entries</strong>: 進場事件 (entry_id, plate_no, status...)</li>
+                <li><strong>ParkingCapacity</strong>: 容量 (date_slot_id, max, current)</li>
+                <li><strong>DockWindows</strong>: 授權 (rule_id, vendor_id, dock_code, allowed)</li>
+            </ul>
+            <h3>2. Evidence & Logs</h3>
+            <ul>
+                <li><strong>Evidence</strong>: 留證 (file_url, file_hash) - 存放於 Object Storage</li>
+                <li><strong>AuditLog</strong>: 稽核軌跡 (who, when, what, why)</li>
+            </ul>
+
+            <h2>E5. 規則與決策邏輯</h2>
+            <p>系統採用「漏斗式篩選」邏輯：</p>
+            <ol class="list-decimal pl-6 text-sm text-gray-600 mb-4">
+                <li><strong>Level 1 授權檢核</strong>：查 DockWindows。無規則 → REJECT。</li>
+                <li><strong>Level 2 容量檢核</strong>：查 ParkingCapacity。滿載 → HOLD。</li>
+                <li><strong>Level 3 放行</strong>：上述通過 → PASS。</li>
+            </ol>
+
+            <h2>E6. 營運流程 (MVP -> Live)</h2>
+            <p>登錄 → 自動檢核 → 現場決策 (PASS/HOLD/REJECT) → 留證 (Check-in) → 離場 (Check-out)。</p>
+
+            <h2>E7. 附件與照片處理架構</h2>
+            <p>正式上線建議使用 Object Storage (GCS/S3)，並透過 Signed URL 直接上傳，避免塞爆 App Server。資料庫僅存 metadata。</p>
+
+            <h2>E8. LINE 整合規劃</h2>
+            <p>利用 LINE OA 作為司機端入口（預約、查詢進度），管理端則透過 LINE Notify 接收異常警示。</p>
+
+            <h2>E9. 技術路線建議</h2>
+            <table>
+                <tr><th>階段</th><th>前端</th><th>後端/DB</th><th>適用情境</th></tr>
+                <tr><td>POC</td><td>HTML+JS</td><td>Mock</td><td>演示、驗證</td></tr>
+                <tr><td>MVP</td><td>Vue/HTML</td><td>GAS+Sheets</td><td>低成本試用</td></tr>
+                <tr><td>Live</td><td>React</td><td>Python+Postgres</td><td>正式營運</td></tr>
+            </table>
+
+            <h2>E10. 非功能需求 (NFR)</h2>
+            <ul>
+                <li>Mobile First：單手操作優化。</li>
+                <li>Offline Tolerance：支援弱網環境。</li>
+                <li>Auditability：每筆決策皆需留存依據。</li>
+            </ul>
+
+            <div class="mt-8 pt-4 border-t text-center text-gray-400">
+                <p>© Force Cheng / FALO (2026)</p>
+            </div>
+        </main>
+    </div>
+
+    <!-- Footer (Section F) -->
+    <footer class="text-center text-gray-400 text-[10px] py-6 mb-4">
+        <p>&copy; Force Cheng / FALO (2026)</p>
+        <p>本系統為概念驗證（POC）與教學示範用途<br>未經授權不得作為正式商業系統使用</p>
+    </footer>
+
+    <!-- JavaScript Logic -->
+    <script>
+        // --- C. Data Mocking ---
+
+        // C1. Capacity (YYYY-MM-DD_SLOT)
+        const MOCK_PARKING_CAPACITY = {
+            "2026-01-16_AM": { max: 10, current: 2 },
+            "2026-01-16_PM": { max: 10, current: 10 }, // Full Scenario
+            "2026-01-17_AM": { max: 5, current: 0 },
+            "2026-01-17_PM": { max: 5, current: 3 }
+        };
+
+        // C2. Dock Rules
+        const MOCK_DOCK_WINDOWS = [
+            { rule_id: "R001", vendor: "LogiCorp", dock_code: "D1", schedule_slot: "AM", allowed: true, remark: "合約窗口: T. Stark" },
+            { rule_id: "R002", vendor: "LogiCorp", dock_code: "D1", schedule_slot: "PM", allowed: true, remark: "合約窗口: T. Stark" },
+            { rule_id: "R003", vendor: "FoodService", dock_code: "D2", schedule_slot: "AM", allowed: true, remark: "每日生鮮" },
+            { rule_id: "R004", vendor: "ConstructCo", dock_code: "D3", schedule_slot: "PM", allowed: true, remark: "維修授權 #992" },
+            { rule_id: "R005", vendor: "ConstructCo", dock_code: "D3", schedule_slot: "AM", allowed: false, remark: "此時段禁止施工" }
+        ];
+
+        // C3. Mock Database
+        let MOCK_RECORDS = [];
+        let tempPhotoBase64 = null;
+        let tempDocs = [];
+
+        // --- Core Logic ---
+
+        // Auth
+        function checkAccessCode() {
+            const code = document.getElementById('accessCodeInput').value;
+            if (code === '1234') {
+                localStorage.setItem('driver_poc_auth', 'true');
+                showApp();
+            } else {
+                alert('Access Code 錯誤');
+            }
+        }
+
+        function showApp() {
+            document.getElementById('loginSection').classList.add('hidden');
+            document.getElementById('mainContainer').classList.remove('hidden');
+            document.getElementById('logoutBtn').style.display = 'block';
+            switchTab('app'); // Default tab
+        }
+
+        function logout() {
+            localStorage.removeItem('driver_poc_auth');
+            location.reload();
+        }
+
+        // Tab Switching Logic
+        function switchTab(tabId) {
+            // Hide all views
+            document.getElementById('view-app').classList.add('hidden');
+            document.getElementById('view-spec').classList.add('hidden');
+            
+            // Reset Tab Styles
+            document.getElementById('tab-app').className = "flex-1 py-3 cursor-pointer tab-inactive";
+            document.getElementById('tab-spec').className = "flex-1 py-3 cursor-pointer tab-inactive";
+
+            // Show Target
+            if (tabId === 'app') {
+                document.getElementById('view-app').classList.remove('hidden');
+                document.getElementById('tab-app').className = "flex-1 py-3 cursor-pointer tab-active";
+            } else {
+                document.getElementById('view-spec').classList.remove('hidden');
+                document.getElementById('tab-spec').className = "flex-1 py-3 cursor-pointer tab-active";
+            }
+        }
+
+        // Init
+        window.onload = function() {
+            if(localStorage.getItem('driver_poc_auth') === 'true') {
+                showApp();
+            }
+            // Add some initial mock history
+            MOCK_RECORDS.push({
+                entry_id: "E20260115-001",
+                timestamp: "2026-01-15 08:30",
+                plate_no: "TEST-001",
+                decision: "PASS",
+                reason: "符合規則",
+                has_files: true
+            });
+            searchHistory(); // Render initial empty/mock list
+        };
+
+        // UI Interactions
+        function toggleOptional() {
+            const el = document.getElementById('optionalFields');
+            const icon = document.getElementById('optIcon');
+            if(el.classList.contains('hidden')) {
+                el.classList.remove('hidden');
+                icon.className = "fas fa-chevron-up mr-1";
+            } else {
+                el.classList.add('hidden');
+                icon.className = "fas fa-chevron-down mr-1";
+            }
+        }
+
+        // File Handling
+        function handlePhoto(input) {
+            if (input.files && input.files[0]) {
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    tempPhotoBase64 = e.target.result;
+                    document.getElementById('photoImg').src = tempPhotoBase64;
+                    document.getElementById('photoName').innerText = input.files[0].name;
+                    document.getElementById('photoPreview').classList.remove('hidden');
+                };
+                reader.readAsDataURL(input.files[0]);
+            }
+        }
+
+        function clearPhoto() {
+            tempPhotoBase64 = null;
+            document.getElementById('photoInput').value = "";
+            document.getElementById('photoPreview').classList.add('hidden');
+        }
+
+        function handleDocs(input) {
+            const list = document.getElementById('docList');
+            list.innerHTML = "";
+            tempDocs = [];
+            if (input.files) {
+                Array.from(input.files).forEach(file => {
+                    tempDocs.push({ name: file.name, size: file.size }); // In real app, convert to base64 here
+                    const li = document.createElement('li');
+                    li.innerText = file.name + ` (${(file.size/1024).toFixed(1)} KB)`;
+                    list.appendChild(li);
+                });
+            }
+        }
+
+        // B4. Demo Autofill
+        function fillDemo(type) {
+            // Target Date: 2026-01-16
+            document.getElementById('schedule_date').value = "2026-01-16";
+            document.getElementById('plate_no').value = "DEMO-" + type;
+            
+            if (type === 'PASS') {
+                document.getElementById('schedule_slot').value = "AM";
+                document.getElementById('vendor').value = "LogiCorp";
+                document.getElementById('dock_code').value = "D1";
+                document.getElementById('purpose').value = "Delivery";
+            } else if (type === 'HOLD') {
+                document.getElementById('schedule_slot').value = "PM"; // Mock logic says PM is full
+                document.getElementById('vendor').value = "LogiCorp";
+                document.getElementById('dock_code').value = "D1";
+                document.getElementById('purpose').value = "Delivery";
+            } else if (type === 'REJECT') {
+                document.getElementById('schedule_slot').value = "AM";
+                document.getElementById('vendor').value = "Unknown"; // No rule
+                document.getElementById('dock_code').value = "D3";
+                document.getElementById('purpose').value = "Other";
+            }
+            
+            // Reset result area to avoid confusion
+            document.getElementById('resultArea').classList.add('hidden');
+            
+            // Visual feedback
+            const btn = event.target;
+            const originalText = btn.innerText;
+            btn.innerText = "已填入";
+            setTimeout(() => btn.innerText = originalText, 500);
+        }
+
+        // Logic Engine
+        function runCheck(isSubmit) {
+            // 1. Get Data
+            const formData = {
+                date: document.getElementById('schedule_date').value,
+                slot: document.getElementById('schedule_slot').value,
+                plate: document.getElementById('plate_no').value.toUpperCase(),
+                vendor: document.getElementById('vendor').value,
+                dock: document.getElementById('dock_code').value,
+            };
+
+            // Basic validation
+            if (!formData.date || !formData.slot || !formData.plate || !formData.vendor || !formData.dock) {
+                alert("請填寫所有必填欄位 (*)");
+                return;
+            }
+
+            const capKey = `${formData.date}_${formData.slot}`;
+            
+            // 2. Logic: Authorization
+            let authResult = { allowed: false, rule: null, msg: "未設定規則" };
+            const rule = MOCK_DOCK_WINDOWS.find(r => 
+                r.vendor === formData.vendor && 
+                r.dock_code === formData.dock && 
+                r.schedule_slot === formData.slot
+            );
+            
+            if (rule) {
+                if (rule.allowed) {
+                    authResult = { allowed: true, rule: rule, msg: `Rule: ${rule.rule_id} (${rule.remark})` };
+                } else {
+                    authResult = { allowed: false, rule: rule, msg: `Rule: ${rule.rule_id} (REJECTED: ${rule.remark})` };
+                }
+            }
+
+            // 3. Logic: Capacity
+            let capData = MOCK_PARKING_CAPACITY[capKey] || { max: 10, current: 5 }; // Default fallback
+            let capResult = { 
+                status: (capData.current >= capData.max) ? "FULL" : "OK",
+                max: capData.max,
+                current: capData.current,
+                remaining: capData.max - capData.current
+            };
+
+            // 4. Final Decision
+            let decision = "REJECT";
+            let reason = "";
+            let action = "";
+
+            if (!authResult.allowed) {
+                decision = "REJECT";
+                reason = "碼頭授權未通過";
+                action = "請聯絡對口單位或重新預約";
+            } else if (capResult.status === "FULL") {
+                decision = "HOLD";
+                reason = "該時段場內容量已滿";
+                action = "請司機在等待區候補排隊";
+            } else {
+                decision = "PASS";
+                reason = "符合所有進場條件";
+                action = "系統自動放行，閘門開啟";
+            }
+
+            // 5. Render
+            renderResults({ auth: authResult, cap: capResult, decision, reason, action });
+
+            // 6. Submit Logic (Mock Write)
+            if (isSubmit) {
+                const entryId = "E" + formData.date.replace(/-/g, "") + "-" + Math.floor(Math.random()*1000);
+                
+                // Simulate backend update logic
+                if (decision === "PASS") {
+                    // In real app, verify atomic increment. Here we just mock UI update.
+                    if (MOCK_PARKING_CAPACITY[capKey]) MOCK_PARKING_CAPACITY[capKey].current++;
+                }
+
+                const record = {
+                    entry_id: entryId,
+                    timestamp: new Date().toLocaleString(),
+                    plate_no: formData.plate,
+                    decision: decision,
+                    reason: reason,
+                    has_files: (tempPhotoBase64 || tempDocs.length > 0)
+                };
+
+                MOCK_RECORDS.unshift(record); // Add to top
+                
+                // Show Entry ID in result
+                const idDisplay = document.getElementById('entryIdDisplay');
+                idDisplay.innerText = `Entry ID: ${entryId}`;
+                idDisplay.classList.remove('hidden');
+
+                // Refresh History
+                searchHistory();
+
+                // Clear form files (simulating submit success)
+                clearPhoto();
+                document.getElementById('docList').innerHTML = "";
+                tempDocs = [];
+                
+                // Alert
+                // setTimeout(() => alert(`登錄成功！結果：${decision}`), 100);
+                window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
+            } else {
+                document.getElementById('entryIdDisplay').classList.add('hidden');
+                window.scrollTo({ top: document.getElementById('resultArea').offsetTop, behavior: 'smooth' });
+            }
+        }
+
+        function renderResults(res) {
+            const area = document.getElementById('resultArea');
+            area.classList.remove('hidden');
+
+            const card = document.getElementById('decisionCard');
+            const icon = document.getElementById('decisionIcon');
+            const title = document.getElementById('decisionTitle');
+            const reason = document.getElementById('decisionReason');
+            const action = document.getElementById('decisionAction');
+
+            // Reset Classes
+            card.className = "card border-l-8 flex flex-col items-center justify-center p-6 text-center shadow-lg transition-all duration-500";
+            
+            if (res.decision === "PASS") {
+                card.classList.add("border-green-500", "bg-green-50");
+                icon.innerHTML = '<i class="fas fa-check-circle text-green-500"></i>';
+                title.innerText = "PASS";
+                title.className = "text-3xl font-black tracking-wide text-green-700";
+                reason.className = "text-sm mt-2 font-bold text-green-800";
+            } else if (res.decision === "HOLD") {
+                card.classList.add("border-yellow-500", "bg-yellow-50");
+                icon.innerHTML = '<i class="fas fa-hand-paper text-yellow-500"></i>';
+                title.innerText = "HOLD";
+                title.className = "text-3xl font-black tracking-wide text-yellow-700";
+                reason.className = "text-sm mt-2 font-bold text-yellow-800";
+            } else {
+                card.classList.add("border-red-500", "bg-red-50");
+                icon.innerHTML = '<i class="fas fa-ban text-red-500"></i>';
+                title.innerText = "REJECT";
+                title.className = "text-3xl font-black tracking-wide text-red-700";
+                reason.className = "text-sm mt-2 font-bold text-red-800";
+            }
+
+            reason.innerText = res.reason;
+            action.innerText = res.action;
+
+            // Cap Card
+            const capEl = document.getElementById('capStatus');
+            const capCount = document.getElementById('capCount');
+            const capBar = document.getElementById('capBar');
+            const capDetail = document.getElementById('capDetail');
+
+            if (res.cap.status === "OK") {
+                capEl.innerHTML = '<span class="text-green-600">允許</span>';
+            } else {
+                capEl.innerHTML = '<span class="text-red-600">已滿</span>';
+            }
+            capCount.innerText = `${res.cap.current}/${res.cap.max}`;
+            
+            const percent = Math.min(100, (res.cap.current / res.cap.max) * 100);
+            capBar.style.width = `${percent}%`;
+            capBar.className = `h-1.5 rounded-full ${percent >= 100 ? 'bg-red-500' : 'bg-blue-600'}`;
+            capDetail.innerText = `剩餘: ${res.cap.remaining}`;
+
+            // Auth Card
+            const authStatus = document.getElementById('authStatus');
+            const authRule = document.getElementById('authRule');
+            
+            if (res.auth.allowed) {
+                authStatus.innerHTML = '<i class="fas fa-check text-green-500 text-xs"></i> <span class="text-green-700">允許</span>';
+            } else {
+                authStatus.innerHTML = '<i class="fas fa-times text-red-500 text-xs"></i> <span class="text-red-700">禁止/無規則</span>';
+            }
+            authRule.innerText = res.auth.msg;
+        }
+
+        function searchHistory() {
+            const plate = document.getElementById('searchPlate').value.trim().toUpperCase();
+            const list = document.getElementById('historyList');
+            list.innerHTML = "";
+
+            // Filter
+            const matches = MOCK_RECORDS.filter(r => 
+                plate === "" || r.plate_no.includes(plate)
+            ).slice(0, 5); // Latest 5
+
+            if (matches.length === 0) {
+                list.innerHTML = '<div class="text-center text-gray-400 text-xs py-4">無相符紀錄</div>';
+                return;
+            }
+
+            matches.forEach(r => {
+                let badgeClass = "";
+                if (r.decision === "PASS") badgeClass = "bg-green-100 text-green-800";
+                else if (r.decision === "HOLD") badgeClass = "bg-yellow-100 text-yellow-800";
+                else badgeClass = "bg-red-100 text-red-800";
+
+                const div = document.createElement('div');
+                div.className = "bg-white border rounded p-2 text-xs flex justify-between items-center";
+                div.innerHTML = `
+                    <div>
+                        <div class="font-bold text-gray-700">${r.plate_no} <span class="ml-2 font-mono text-gray-400 font-normal">${r.entry_id}</span></div>
+                        <div class="text-gray-500">${r.timestamp}</div>
+                        ${r.has_files ? '<div class="text-[10px] text-blue-500"><i class="fas fa-paperclip"></i> 含附件/照片</div>' : ''}
+                    </div>
+                    <div class="text-right">
+                        <span class="px-2 py-1 rounded font-bold ${badgeClass}">${r.decision}</span>
+                        <div class="text-[10px] text-gray-400 mt-1">${r.reason}</div>
+                    </div>
+                `;
+                list.appendChild(div);
+            });
+        }
+
+    </script>
+</body>
+</html>
